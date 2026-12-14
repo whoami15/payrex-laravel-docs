@@ -1,0 +1,422 @@
+# PayRex for Laravel: reference for AI assistants
+
+> Package: `legionhq/laravel-payrex`. Docs: https://payrexlaravel.com. Source: https://github.com/whoami15/payrex-laravel
+> Requires PHP 8.3+ and Laravel 12.25+ or 13. An unofficial community package for PayRex, a payment platform in the Philippines.
+
+## Rules
+
+1. **Amounts are integers in centavos.** ₱999.00 is `99900`. A payment is ₱20.00 (`2000`) to ₱59,999,999.99 (`5999999999`). An amount with a decimal point throws, but a plain `3000` is charged as ₱30.00. Store totals in centavos, in an integer column. An app that stores pesos sends `(int) round($order->total * 100)` and compares with `$paymentIntent->amountReceived / 100`. Show an amount with `Number::currency($payment->amount / 100, 'PHP')`. Take the amount from your own order, never from the browser.
+2. **Mark orders paid in a webhook listener**, not on the success or return page. In a `PaymentIntentSucceeded` listener, update the order in one query that also checks `status = pending` and that the total is `$paymentIntent->amountReceived`, and save `$paymentIntent->latestPaymentId` on it. When the query changes no order and none has this payment's ID, `report()` it: the customer paid for an order that was canceled or changed. The event also fires for subscriptions and billing statements, so an app that has those skips payments without an `order_id` in their metadata. For billing statements, listen for `BillingStatementPaid`.
+3. **Requests that create or change something are never retried.** PayRex has no idempotency keys. `PAYREX_RETRIES` covers only `GET` requests. Before a refund or a charge, claim the order in one conditional `update()`. Release the claim only when PayRex refused the request: `$exception->isClientError() && ! $exception->isRetryable()`. After a timeout, a `5xx` or an `ApiConnectionException`, PayRex may have acted, so don't send the request again. `chargeWithPayrex()` throws a `ChargeUnconfirmedException` then: save the ID of its `$paymentIntent`, and retrieve it before you charge again.
+4. **A held payment needs two listeners.** `PaymentIntentAmountCapturable` moves the order from `pending` to `authorized`. After `capture()`, `PaymentIntentSucceeded` moves it from `authorized` to `paid`. A capture can be partial, so save `amountReceived`. Register this listener before the one for `pending` orders, which reports a payment that no order has. Capture within 7 days (`captureBeforeAt`) and only once. There is no webhook for `cancel()`.
+5. **Handle both `RefundCreated` and `RefundUpdated`.** A refund can be `succeeded` when it is created, and then no `refund.updated` follows. Find the order by `$refund->paymentId`. A refund can also fail. PayRex sets `refunded` to `true` after a partial refund, so use `isFullyRefunded()`, `isPartiallyRefunded()` and `refundableAmount()`. QR Ph payments can't be refunded.
+6. **Put slow work on the queue**: dispatch a job from the listener, or let the listener implement `ShouldQueue` with `$tries` and `$backoff`. PayRex waits while the other listeners run, and sends the webhook again when one throws; every listener of the event then runs again. A queued listener is retried by Laravel alone. Run one that failed for good with `php artisan queue:retry`; resending the webhook from the PayRex dashboard does nothing for 4 days.
+7. **Repeated webhooks are remembered in the cache.** In production, set `PAYREX_WEBHOOK_CACHE_STORE` to a store that all servers share, that `cache:clear` doesn't empty, and that doesn't evict keys. Listeners must still tolerate a repeated event.
+8. **Run `php artisan optimize` after you set `PAYREX_WEBHOOK_SECRET`** if you cache config and routes. The webhook route exists only when a secret is set or `PAYREX_WEBHOOK_ENABLED=true`.
+9. **Webhook routes belong outside the `web` middleware group.** The built-in route `/payrex/webhook` already is. Put a route of your own in `routes/webhooks.php` and load it in `bootstrap/app.php`: `->withRouting(..., then: function () { Route::prefix('webhooks')->group(base_path('routes/webhooks.php')); })`. It then needs no CSRF exception on Laravel 12 or 13. A route that has to stay in `routes/web.php` needs `->withoutMiddleware(PreventRequestForgery::class)` on Laravel 13, `ValidateCsrfToken::class` on Laravel 12. Excluding `ValidateCsrfToken` on Laravel 13 has no effect.
+10. **PayRex.js:** load it with `<script src="https://js.payrexhq.com"></script>`; don't host a copy. Mount the form with a selector string, `elements.create('payment').mount('#payment-element')`. It doesn't accept a DOM element, and there is no `unmount()`. In Livewire, put `wire:ignore` on the container. The payment form needs the public key of the account that created the payment intent.
+11. **Never mock the facade.** `Payrex::shouldReceive()`, `expects()`, `spy()` and `partialMock()` throw a `LogicException`. Use `Payrex::fake()`.
+12. **Several accounts:** `Payrex::withSecretKey($key)` returns a copy; the facade keeps the key from `.env`. In a queued job, pass the tenant and call `withSecretKey()` in `handle()`: a client can't be queued, because it holds the key. For webhooks, register `VerifyWebhookSignature::resolveSecretUsing()` once in `AppServiceProvider::boot()`, look the tenant up from the slug in the URL, and store its ID with Laravel's `Context` for the listeners. Don't take the tenant from metadata.
+13. **Statement descriptors** have 5 to 22 Latin characters with at least one letter, and none of `< > \ ' " *`.
+14. **Billing statements** start as a `draft`. Add line items, set `dueAt` with `update()`, then `finalize()`. Send customers to `billingStatementUrl` only while the statement is `open`. It stays `open` after the due date; `isOverdue()` tells you.
+15. **Saved payment methods** (setup intents) work for GCash and Maya and are a closed beta at PayRex. `chargeWithPayrex()` usually returns a `processing` payment intent; the webhook brings the result. Charge only an ID you saved for that user, never one from the request.
+16. **A webhook endpoint's secret** comes only from `$webhook->secretKey()`. Arrays, JSON and dumps leave it out, and a webhook endpoint can't be queued or cached.
+17. **One open checkout session per order.** Save `$session->id` on the order. Before you create another session, `retrieve()` the saved one: refuse if it `isCompleted()` or its `paymentIntent` is succeeded, processing or awaiting capture, and redirect to it again while it `isActive()`. Do the same with `$paymentIntent->id` for Elements. Do it all inside a `Cache::lock()` for the order, with `$order->refresh()` first, or two requests at once create two. Otherwise a customer can pay the same order twice.
+
+## Commands
+
+```bash
+composer require legionhq/laravel-payrex
+php artisan payrex:install                 # publishes the config file and the customer migration
+php artisan about --only=payrex            # version, key modes, webhook route; prints no secrets
+php artisan payrex:webhook-create
+php artisan payrex:webhook-list
+php artisan payrex:webhook-update {id?}
+php artisan payrex:webhook-toggle {id?}
+php artisan payrex:webhook-delete {id?} [--force]
+php artisan payrex:webhook-test {type?} [--data=metadata.order_id=1042] [--force]
+```
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PAYREX_SECRET_KEY` | empty | `sk_test_…` or `sk_live_…` |
+| `PAYREX_PUBLIC_KEY` | empty | `pk_test_…` or `pk_live_…`, for PayRex.js |
+| `PAYREX_CURRENCY` | `PHP` | Default currency |
+| `PAYREX_API_BASE_URL` | `https://api.payrexhq.com` | PayRex's API |
+| `PAYREX_TIMEOUT`, `PAYREX_CONNECT_TIMEOUT` | `30` | Seconds; `0` waits without limit |
+| `PAYREX_RETRIES`, `PAYREX_RETRY_DELAY` | `0`, `100` | Extra attempts for `GET` requests, and the milliseconds before each |
+| `PAYREX_WEBHOOK_SECRET` | empty | `whsk_…`; several separated by commas while you change it |
+| `PAYREX_WEBHOOK_ENABLED` | `null` | On when a secret is set |
+| `PAYREX_WEBHOOK_PATH` | `payrex/webhook` | The webhook URL's path |
+| `PAYREX_WEBHOOK_TOLERANCE` | `300` | Seconds a signature may be old; `0` turns the check off |
+| `PAYREX_WEBHOOK_DEDUPLICATE` | `true` | Skip events that were handled already |
+| `PAYREX_WEBHOOK_CACHE_STORE` | `null` | Cache store that remembers them, for 4 days |
+
+Only in `config/payrex.php`: `webhook.middleware` (`[]`).
+
+## Facade
+
+`LegionHQ\LaravelPayrex\Facades\Payrex`, or inject `LegionHQ\LaravelPayrex\PayrexClient`.
+
+```php
+publicKey(): string
+defaultCurrency(): string
+isLiveMode(): bool
+isTestMode(): bool
+isFake(): bool
+withSecretKey(string $secretKey): PayrexClient
+request(string $method, string $uri, array $params = []): RawResponse
+constructEvent(string $payload, string $signatureHeader, string|array|null $secret = null, ?int $tolerance = null): PayrexEvent
+dispatchWebhook(PayrexEvent|array $event): void
+```
+
+## Resource Methods
+
+Use named arguments. `params:` takes a PayRex parameter that has no argument yet, with PayRex's name. Wherever an ID is expected, you can pass the object.
+
+```php
+// Payrex::paymentIntents()
+create(int $amount, ?array $paymentMethods = null, ?string $currency = null, ?string $description = null, ?string $statementDescriptor = null, Customer|string|null $customerId = null, PaymentMethodOptions|array|null $paymentMethodOptions = null, ?array $metadata = null, array $params = []): PaymentIntent
+retrieve(PaymentIntent|string $id): PaymentIntent
+retrieveByClientSecret(string $clientSecret): PaymentIntent
+cancel(PaymentIntent|string $id): PaymentIntent
+capture(PaymentIntent|string $id, ?int $amount = null, array $params = []): PaymentIntent
+update(PaymentIntent|string $id, ?int $amount = null, ?string $description = null, Customer|string|null $customerId = null, array $params = []): PaymentIntent
+attach(PaymentIntent|string $id, PaymentMethod|string $paymentMethodId, array $params = []): PaymentIntent
+
+// Payrex::payments()
+retrieve(Payment|string $id): Payment
+update(Payment|string $id, ?string $description = null, ?array $metadata = null, array $params = []): Payment
+
+// Payrex::checkoutSessions()
+create(array $lineItems, string $successUrl, string $cancelUrl, ?string $currency = null, ?array $paymentMethods = null, Customer|string|null $customerId = null, ?string $customerReferenceId = null, ?string $description = null, DateTimeInterface|int|null $expiresAt = null, BillingDetailsCollection|string|null $billingDetailsCollection = null, ?string $submitType = null, PaymentMethodOptions|array|null $paymentMethodOptions = null, ?array $metadata = null, ?string $statementDescriptor = null, array $params = []): CheckoutSession
+list(?int $limit = null, ?string $before = null, ?string $after = null, array $params = []): PayrexCollection
+paginate(int $perPage = 10, array $params = [], array $options = []): PayrexCursorPaginator
+lazy(int $chunkSize = 100, array $params = []): LazyCollection
+retrieve(CheckoutSession|string $id): CheckoutSession
+expire(CheckoutSession|string $id): CheckoutSession
+
+// Payrex::refunds()
+create(Payment|string $paymentId, int $amount, RefundReason|string $reason, ?string $currency = null, ?string $description = null, ?string $remarks = null, ?array $metadata = null, array $params = []): Refund
+full(Payment|string $paymentId, RefundReason|string $reason, ?string $description = null, ?string $remarks = null, ?array $metadata = null, array $params = []): Refund
+update(Refund|string $id, ?array $metadata = null, array $params = []): Refund
+
+// Payrex::customers()
+create(string $name, string $email, ?string $currency = null, BillingDetails|array|null $billingDetails = null, ?string $billingStatementPrefix = null, ?int $nextBillingStatementSequenceNumber = null, ?array $metadata = null, array $params = []): Customer
+list(?int $limit = null, ?string $before = null, ?string $after = null, ?string $email = null, ?string $name = null, ?array $metadata = null, array $params = []): PayrexCollection
+paginate(int $perPage = 10, ?string $email = null, ?string $name = null, ?array $metadata = null, array $params = [], array $options = []): PayrexCursorPaginator
+lazy(int $chunkSize = 100, ?string $email = null, ?string $name = null, ?array $metadata = null, array $params = []): LazyCollection
+retrieve(Customer|string $id): Customer
+update(Customer|string $id, ?string $name = null, ?string $email = null, ?string $currency = null, BillingDetails|array|null $billingDetails = null, ?string $billingStatementPrefix = null, ?int $nextBillingStatementSequenceNumber = null, ?array $metadata = null, array $params = []): Customer
+delete(Customer|string $id): DeletedResource
+paymentMethods(Customer|string $customerId, ?int $limit = null, ?string $before = null, ?string $after = null, array $params = []): PayrexCollection
+paginatePaymentMethods(Customer|string $customerId, int $perPage = 10, array $params = [], array $options = []): PayrexCursorPaginator
+lazyPaymentMethods(Customer|string $customerId, int $chunkSize = 100, array $params = []): LazyCollection
+deletePaymentMethod(Customer|string $customerId, PaymentMethod|string $paymentMethodId): DeletedResource
+
+// Payrex::billingStatements()
+create(Customer|string $customerId, ?string $currency = null, ?string $description = null, BillingDetailsCollection|string|null $billingDetailsCollection = null, PaymentSettings|array|null $paymentSettings = null, ?array $metadata = null, array $params = []): BillingStatement
+list(?int $limit = null, ?string $before = null, ?string $after = null, array $params = []): PayrexCollection
+paginate(int $perPage = 10, array $params = [], array $options = []): PayrexCursorPaginator
+lazy(int $chunkSize = 100, array $params = []): LazyCollection
+retrieve(BillingStatement|string $id): BillingStatement
+update(BillingStatement|string $id, Customer|string|null $customerId = null, ?string $description = null, DateTimeInterface|int|null $dueAt = null, BillingDetailsCollection|string|null $billingDetailsCollection = null, PaymentSettings|array|null $paymentSettings = null, ?array $metadata = null, array $params = []): BillingStatement
+delete(BillingStatement|string $id): DeletedResource
+finalize(BillingStatement|string $id): BillingStatement
+void(BillingStatement|string $id): BillingStatement
+markUncollectible(BillingStatement|string $id): BillingStatement
+send(BillingStatement|string $id): BillingStatement
+
+// Payrex::billingStatementLineItems()
+create(BillingStatement|string $billingStatementId, string $description, int $unitPrice, int $quantity, array $params = []): BillingStatementLineItem
+retrieve(BillingStatementLineItem|string $id): BillingStatementLineItem
+update(BillingStatementLineItem|string $id, ?string $description = null, ?int $unitPrice = null, ?int $quantity = null, array $params = []): BillingStatementLineItem
+delete(BillingStatementLineItem|string $id): DeletedResource
+
+// Payrex::setupIntents()
+create(Customer|string $customerId, ?array $paymentMethods = null, SetupIntentUsage|string|null $usage = null, ?string $description = null, ?array $metadata = null, array $params = []): SetupIntent
+retrieve(SetupIntent|string $id): SetupIntent
+retrieveByClientSecret(string $clientSecret): SetupIntent
+cancel(SetupIntent|string $id): SetupIntent
+
+// Payrex::customerSessions()
+create(Customer|string $customerId, PaymentIntent|string|null $paymentIntentId = null, ?array $components = null, array $params = []): CustomerSession
+retrieve(CustomerSession|string $id): CustomerSession
+
+// Payrex::payoutTransactions()
+list(Payout|string $payoutId, ?int $limit = null, ?string $before = null, ?string $after = null, array $params = []): PayrexCollection
+paginate(Payout|string $payoutId, int $perPage = 10, array $params = [], array $options = []): PayrexCursorPaginator
+lazy(Payout|string $payoutId, int $chunkSize = 100, array $params = []): LazyCollection
+
+// Payrex::webhooks()
+create(string $url, array $events, ?string $description = null, array $params = []): WebhookEndpoint
+list(?int $limit = null, ?string $before = null, ?string $after = null, ?string $url = null, ?string $description = null, array $params = []): PayrexCollection
+paginate(int $perPage = 10, ?string $url = null, ?string $description = null, array $params = [], array $options = []): PayrexCursorPaginator
+lazy(int $chunkSize = 100, ?string $url = null, ?string $description = null, array $params = []): LazyCollection
+retrieve(WebhookEndpoint|string $id): WebhookEndpoint
+update(WebhookEndpoint|string $id, ?string $url = null, ?array $events = null, ?string $description = null, array $params = []): WebhookEndpoint
+delete(WebhookEndpoint|string $id): DeletedResource
+enable(WebhookEndpoint|string $id): WebhookEndpoint
+disable(WebhookEndpoint|string $id): WebhookEndpoint
+```
+
+## Builders
+
+They also have Laravel's `when()`, `unless()`, `dump()` and `dd()`.
+
+```php
+// Both builders
+forCustomer(Customer|Model|string $customer): static
+paymentMethods(iterable $paymentMethods): static
+currency(string $currency): static
+description(string $description): static
+statementDescriptor(string $descriptor): static
+paymentMethodOptions(PaymentMethodOptions|array $options): static
+manualCapture(): static
+allowedBins(array $bins): static
+allowedFunding(array $funding): static
+bdoInstallment(?array $installmentTypes = null, ?array $paymentTerms = null): static
+metadata(array $metadata): static
+withMetadata(string $key, bool|float|int|string $value): static
+withParam(string $key, mixed $value): static
+
+// Payrex::checkout(), $user->payrexCheckout()
+item(string $name, int $amount, int $quantity = 1, ?string $description = null, ?string $image = null): self
+lineItems(iterable $lineItems): self
+successUrl(string $url): self
+cancelUrl(string $url): self
+customerReferenceId(string $referenceId): self
+expiresAt(DateTimeInterface|int $expiresAt): self
+billingDetailsCollection(BillingDetailsCollection|string $collection): self
+create(): CheckoutSession
+redirect(): PayrexRedirect
+
+// Payrex::paymentIntent(int $amount), $user->payrexPaymentIntent(int $amount)
+create(): PaymentIntent
+```
+
+`redirect()` on the checkout builder, a `CheckoutSession` and a `BillingStatement` returns a `PayrexRedirect`, which works for Blade and Inertia requests.
+
+## Billable Customer
+
+Add the trait `LegionHQ\LaravelPayrex\Concerns\HasPayrexCustomer` to a model with a `payrex_customer_id` column (`php artisan vendor:publish --tag="payrex-migrations"`).
+
+```php
+static findByPayrexCustomerId(?string $customerId): ?static
+payrexCustomerId(): ?string
+hasPayrexCustomerId(): bool
+createAsPayrexCustomer(?string $name = null, ?string $email = null, ?string $currency = null, BillingDetails|array|null $billingDetails = null, ?string $billingStatementPrefix = null, ?int $nextBillingStatementSequenceNumber = null, ?array $metadata = null, array $params = []): Customer
+createOrGetPayrexCustomer(?string $name = null, ?string $email = null, ?string $currency = null, BillingDetails|array|null $billingDetails = null, ?string $billingStatementPrefix = null, ?int $nextBillingStatementSequenceNumber = null, ?array $metadata = null, array $params = []): Customer
+ensurePayrexCustomerId(?string $name = null, ?string $email = null, ?string $currency = null, BillingDetails|array|null $billingDetails = null, ?string $billingStatementPrefix = null, ?int $nextBillingStatementSequenceNumber = null, ?array $metadata = null, array $params = []): string
+asPayrexCustomer(): Customer
+updatePayrexCustomer(?string $name = null, ?string $email = null, ?string $currency = null, BillingDetails|array|null $billingDetails = null, ?string $billingStatementPrefix = null, ?int $nextBillingStatementSequenceNumber = null, ?array $metadata = null, array $params = []): Customer
+syncPayrexCustomerDetails(): Customer
+deleteAsPayrexCustomer(): DeletedResource
+payrexCheckout(): CheckoutBuilder
+payrexPaymentIntent(int $amount): PaymentIntentBuilder
+createPayrexSetupIntent(?array $paymentMethods = null, SetupIntentUsage|string|null $usage = null, ?string $description = null, ?array $metadata = null, array $params = []): SetupIntent
+payrexPaymentMethods(?int $limit = null, ?string $before = null, ?string $after = null, array $params = []): PayrexCollection
+deletePayrexPaymentMethod(PaymentMethod|string $paymentMethodId): DeletedResource
+createPayrexCustomerSession(PaymentIntent|string|null $paymentIntentId = null, ?array $components = null, array $params = []): CustomerSession
+chargeWithPayrex(int $amount, PaymentMethod|string $paymentMethodId, ?array $paymentMethods = null, ?string $currency = null, ?string $description = null, ?string $statementDescriptor = null, PaymentMethodOptions|array|null $paymentMethodOptions = null, ?array $metadata = null, array $params = []): PaymentIntent
+payrexCustomerName(): ?string
+payrexCustomerEmail(): ?string
+payrexCustomerBillingDetails(): BillingDetails|array|null
+payrexCustomerIdColumn(): string
+withPayrexClient(PayrexClient $client, Closure $callback): mixed
+```
+
+Override `payrexCustomerName()`, `payrexCustomerEmail()`, `payrexCustomerBillingDetails()`, `payrexCustomerIdColumn()` or `payrexClient()` (protected) to change where the values come from. Sync a changed user from a queued job with `afterCommit()`, not directly in a model event.
+
+## Data Objects
+
+In `LegionHQ\LaravelPayrex\Data`. All are immutable. Properties are camelCase; `$object['snake_case']` returns PayRex's raw value. Dates are `CarbonImmutable` in UTC, statuses and types are enums from `LegionHQ\LaravelPayrex\Enums`. Every resource has `id`, `resource`, `isLiveMode()`, `isTestMode()`, `metadata(string $key, ?string $default = null)`, `toArray()` and `toJson()`. A related object is a property (`$customer`) plus its ID (`$customerId`), which is filled even when PayRex sends only the ID.
+
+```php
+// PaymentIntent
+$amount, $amountReceived, $amountCapturable, $clientSecret, $currency, $description, $lastPaymentError, $latestPayment, $latestPaymentId, $nextAction, $paymentMethodOptions, $paymentMethods, $statementDescriptor, $status, $paymentMethodId, $captureBeforeAt, $customer, $customerId, $returnUrl
+isSucceeded(): bool
+isCanceled(): bool
+isAwaitingCapture(): bool
+isProcessing(): bool
+isAwaitingPaymentMethod(): bool
+requiresAction(): bool
+hasFailed(): bool
+canBeCaptured(): bool
+canBeCanceled(): bool
+paymentMethodTypes(): array
+
+// Payment
+$amount, $amountRefunded, $billing, $currency, $description, $fee, $netAmount, $paymentIntentId, $paymentMethod, $status, $customer, $customerId, $pageSession, $refunded, $origin, $consolidatedNetAmount, $consolidatedStatus
+isPaid(): bool
+isFailed(): bool
+isRefunded(): bool
+isFullyRefunded(): bool
+isPartiallyRefunded(): bool
+refundableAmount(): int
+paymentMethodType(): ?PaymentMethodType
+card(): ?CardDetails
+qrph(): ?QrPhDetails
+pageSessionCustomFields(): array
+pageSessionLineItems(): array
+
+// Refund
+$amount, $currency, $status, $description, $reason, $remarks, $paymentId
+isSucceeded(): bool
+isPending(): bool
+isFailed(): bool
+
+// CheckoutSession
+$amount, $clientSecret, $currency, $customerId, $customer, $customerReferenceId, $description, $status, $url, $lineItems, $successUrl, $cancelUrl, $paymentIntent, $paymentIntentId, $paymentMethods, $paymentMethodOptions, $billingDetailsCollection, $captureType, $submitType, $statementDescriptor, $expiresAt
+redirect(): PayrexRedirect
+isActive(): bool
+isCompleted(): bool
+isExpired(): bool
+paymentMethodTypes(): array
+totalAmount(): ?int
+
+// CheckoutSessionLineItem
+$name, $description, $image, $amount, $quantity
+totalAmount(): ?int
+
+// BillingStatement
+$amount, $currency, $customerId, $status, $description, $billingStatementUrl, $billingDetailsCollection, $billingStatementMerchantName, $billingStatementNumber, $dueAt, $finalizedAt, $statementDescriptor, $lineItems, $customer, $paymentIntent, $paymentIntentId, $paymentSettings, $setupFutureUsage, $merchantId
+redirect(): PayrexRedirect
+isDraft(): bool
+isOpen(): bool
+isPaid(): bool
+isVoid(): bool
+isUncollectible(): bool
+isOverdue(): bool
+canBeFinalized(): bool
+canBeVoided(): bool
+canBeMarkedUncollectible(): bool
+
+// BillingStatementLineItem
+$description, $unitPrice, $quantity, $billingStatementId
+totalAmount(): ?int
+
+// SetupIntent
+$clientSecret, $description, $paymentMethodId, $returnUrl, $status, $usage, $paymentMethods, $nextAction, $customer, $customerId
+isSucceeded(): bool
+isCanceled(): bool
+isProcessing(): bool
+isAwaitingPaymentMethod(): bool
+requiresAction(): bool
+canBeCanceled(): bool
+paymentMethodTypes(): array
+
+// PaymentMethod
+$type, $details, $billingDetails, $allowRedisplay
+isCard(): bool
+card(): ?CardDetails
+phone(): ?string
+
+// CustomerSession
+$customerId, $customer, $clientSecret, $components, $expired, $expiredAt
+isExpired(): bool
+
+// Customer
+$name, $email, $currency, $billingStatementPrefix, $nextBillingStatementSequenceNumber, $billing
+
+// DeletedResource
+$deleted
+
+// Payout
+$amount, $netAmount, $status, $destination
+isPending(): bool
+isInTransit(): bool
+isSuccessful(): bool
+isFailed(): bool
+
+// PayoutTransaction
+$amount, $netAmount, $transactionId, $transactionType
+isPayment(): bool
+isRefund(): bool
+isAdjustment(): bool
+
+// WebhookEndpoint
+$url, $events, $description, $status
+secretKey(): ?string
+isEnabled(): bool
+isDisabled(): bool
+eventTypes(): array
+
+// PageSessionLineItem
+$id, $priceId, $priceAmount, $priceDescription, $productId, $productName, $productDescription, $quantity, $totalAmount
+
+// PaymentSettings
+$paymentMethods, $paymentMethodOptions
+paymentMethodTypes(): array
+
+// ApiError
+$code, $detail, $parameter
+rawCode(): ?string
+```
+
+Nested objects with properties only:
+
+- `Address`: `$line1`, `$line2`, `$city`, `$state`, `$postalCode`, `$country`
+- `BdoInstallmentOptions`: `$installmentTypes`, `$paymentTerms`
+- `BillingDetails`: `$name`, `$email`, `$phone`, `$address`
+- `CardDetails`: `$first6`, `$last4`, `$brand`, `$approvalCode`
+- `CardOptions`: `$captureType`, `$allowedBins`, `$allowedFunding`, `$requestThreeDSecure`
+- `CustomerSessionComponent`: `$component`, `$feature`, `$value`
+- `NextAction`: `$type`, `$redirectUrl`
+- `PageSessionCustomField`: `$id`, `$name`, `$value`
+- `PaymentError`: `$code`, `$detail`
+- `PaymentMethodDetails`: `$type`, `$card`, `$qrph`
+- `PaymentMethodOptions`: `$card`, `$bdoInstallment`
+- `PayoutDestination`: `$accountName`, `$accountNumber`, `$bankName`
+- `QrPhDetails`: `$accountName`, `$last4AccountNumber`, `$accountInstitution`, `$accountInstitutionName`
+
+`Address`, `BillingDetails`, `CardOptions`, `BdoInstallmentOptions`, `PaymentMethodOptions` and `PaymentSettings` have a static `make()` with named arguments, to pass instead of an array.
+
+Lists: `list()` returns a `PayrexCollection` (`first()`, `last()`, `isEmpty()`, `isNotEmpty()`, `collect()`), `paginate()` a Laravel `CursorPaginator`, `lazy()` a `LazyCollection` over every page.
+
+## Webhook Events
+
+In `LegionHQ\LaravelPayrex\Events`, one class per type: `payment_intent.succeeded` is `PaymentIntentSucceeded`. `WebhookReceived` is dispatched for every webhook, `WebhookProcessed` after its listeners ran, and `WebhookFailed` (`$payload`, `$exception`) when one threw; a queued listener has its own `failed()` method instead. `$event->data()` returns the object; `id()`, `eventType()`, `createdAt()`, `isLiveMode()`, `isTestMode()`, and `previousAttributes()` describe the event. The previous attributes are the fields PayRex lists as changed; the list can contain unchanged fields, so compare with `$event->data()`.
+
+Types: `payment_intent.succeeded`, `payment_intent.amount_capturable`, `payment.refunded`, `setup_intent.succeeded`, `cash_balance.funds_available`, `checkout_session.expired`, `payout.created`, `payout.deposited`, `refund.created`, `refund.updated`, `billing_statement.created`, `billing_statement.updated`, `billing_statement.deleted`, `billing_statement.finalized`, `billing_statement.sent`, `billing_statement.marked_uncollectible`, `billing_statement.voided`, `billing_statement.paid`, `billing_statement.will_be_due`, `billing_statement.overdue`, `billing_statement_line_item.created`, `billing_statement_line_item.updated`, `billing_statement_line_item.deleted`.
+
+## Exceptions
+
+In `LegionHQ\LaravelPayrex\Exceptions`. These extend `PayrexException`:
+
+- `PayrexApiException`: PayRex answered with an error. Subclasses: `InvalidRequestException` (400, 422), `AuthenticationException` (401), `ResourceNotFoundException` (404), `RateLimitException` (429). Has `$statusCode`, `$errors`, `$requestId`, `firstError()`, `hasErrorCode()`, `errorsByParameter()`, `isClientError()`, `isServerError()`, `isRetryable()`.
+- `ApiConnectionException`: no answer from PayRex.
+- `ChargeUnconfirmedException`: `chargeWithPayrex()` got no result, so the customer may have been charged. Has `$paymentIntent`.
+- `InvalidStateException`: nothing left to capture or refund.
+- `UnexpectedResponseException`: a success status without the expected object.
+- `InvalidClientSecretException`: `retrieveByClientSecret()` got a wrong value.
+- `WebhookVerificationException`: wrong signature.
+
+These don't, because they are mistakes in the setup or the code: `MissingSecretKeyException`, `MissingWebhookSecretException`, `CustomerAlreadyCreatedException`, `CustomerNotCreatedException`.
+
+## Testing
+
+`Payrex::fake(array $responses = [])` answers every request with sample data and returns a `PayrexFake`. Override an answer by request: `Payrex::fake(['GET payment_intents/*' => ['status' => 'awaiting_capture']])`, `PayrexFake::error(...)` or `PayrexFake::sequence(...)`. `capture()` without an amount needs the override shown here.
+
+```php
+Payrex::assertSent('POST checkout_sessions', ['line_items.0.amount' => 99900]);
+Payrex::assertSentExactly('POST refunds', ['payment_id' => 'pay_xxxxx', 'amount' => 5000, 'reason' => 'others', 'currency' => 'PHP']);
+Payrex::assertSentTimes('POST refunds', 1);
+Payrex::assertNotSent('POST refunds');
+Payrex::assertSentCount(1);
+Payrex::assertNothingSent();
+Payrex::assertSentWithSecretKey('sk_test_tenant_a', 'POST payment_intents');
+```
+
+The trait `LegionHQ\LaravelPayrex\Testing\InteractsWithPayrex` sends a signed webhook to your listeners:
+
+```php
+$this->postPayrexWebhook(WebhookEventType::PaymentIntentSucceeded, [
+    'amount_received' => $order->total,
+    'metadata' => ['order_id' => (string) $order->id],
+])->assertOk();
+```
+
+`WebhookPayload::event(PaymentIntentSucceeded::class, [...])` builds an event object to pass to a listener directly.

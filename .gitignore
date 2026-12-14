@@ -1,0 +1,12 @@
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+node_modules
+
+/.idea
+/.fleet
+/.vscode
+/.DS_Store
+/.agents
+/.claude
+skills-lock.json

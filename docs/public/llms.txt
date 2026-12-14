@@ -1,0 +1,63 @@
+# PayRex for Laravel
+
+> An unofficial Laravel package (`legionhq/laravel-payrex`) for the PayRex payment platform in the Philippines. It accepts cards, GCash, Maya, BillEase, QR Ph, BDO Installment and ShopeePay, returns typed objects, turns webhooks into Laravel events, and has `Payrex::fake()` for tests. Requires PHP 8.3+ and Laravel 12.25+ or 13.
+
+For the rules and method signatures in one file, see [llms-full.txt](https://payrexlaravel.com/llms-full.txt).
+
+## Guides
+
+### Introduction
+- [Getting Started](https://payrexlaravel.com/guide/getting-started): Install the package, set the API keys, take a first payment with a checkout session, and mark the order paid from the webhook.
+- [Key Concepts](https://payrexlaravel.com/guide/concepts): Test and live mode, amounts in centavos, payment intents, checkout sessions, Elements, webhooks and metadata.
+- [Configuration](https://payrexlaravel.com/guide/configuration): Every environment variable and config option, timeouts, retries of GET requests, and `withSecretKey()` for several PayRex accounts.
+- [Going Live](https://payrexlaravel.com/guide/going-live): What to change and check before you accept real payments, in order.
+- [Demo Application](https://payrexlaravel.com/guide/demo-application): A Laravel, Inertia and Vue app to run with your own PayRex test keys.
+
+### Accepting Payments
+- [Choosing an Integration](https://payrexlaravel.com/guide/choosing-an-integration): Checkout Sessions, Elements and Billing Statements compared.
+- [Checkout Sessions](https://payrexlaravel.com/guide/checkout-sessions-guide): Send the customer to a payment page that PayRex hosts.
+- [Elements](https://payrexlaravel.com/guide/elements): Show PayRex's payment form on your own page with PayRex.js, in Blade, Livewire, Vue or React, and handle the return URL.
+- [Supported Payment Methods](https://payrexlaravel.com/guide/payment-methods): Which methods exist, which support refunds, and the card and BDO Installment options.
+- [Hold then Capture](https://payrexlaravel.com/guide/hold-then-capture): Hold a card payment, mark the order authorized, then capture or cancel it within 7 days and mark it paid.
+- [Refunds](https://payrexlaravel.com/guide/refunds): Full and partial refunds, preventing double refunds, and updating the order from `RefundCreated` and `RefundUpdated`.
+- [Test Cards](https://payrexlaravel.com/guide/test-cards): Card numbers for test mode, with 3D Secure and failures.
+
+### Webhooks
+- [Webhook Handling](https://payrexlaravel.com/guide/webhooks): Setup, event classes, listeners, queued listeners, repeated deliveries and their cache store, changing the secret, a webhook route of your own, and troubleshooting.
+- [Webhook Payloads](https://payrexlaravel.com/guide/webhook-payloads): A JSON sample of each event type.
+- [Artisan Commands](https://payrexlaravel.com/guide/artisan-commands): Manage webhook endpoints, send a test event to your listeners, and inspect the configuration.
+
+### Customers & Billing
+- [Billable Customer](https://payrexlaravel.com/guide/billable-customer): The `HasPayrexCustomer` trait, which links an Eloquent model to a PayRex customer.
+- [Saved Payment Methods](https://payrexlaravel.com/guide/saved-payment-methods): Save a GCash or Maya account and charge it later, for example for a subscription. Closed beta at PayRex.
+- [Billing Statements](https://payrexlaravel.com/guide/billing-statements-guide): Itemized bills with a due date and a payment link, from draft to paid.
+
+### Production
+- [Production & Scaling](https://payrexlaravel.com/guide/production-and-scaling): Laravel Octane, matching payouts with orders, and a scheduled command that finds stuck orders.
+- [Multi-Tenancy](https://payrexlaravel.com/guide/multi-tenancy): A PayRex account per tenant, with its own keys and webhook secret, and how a listener finds the tenant.
+- [Security & Troubleshooting](https://payrexlaravel.com/guide/security-and-troubleshooting): Content Security Policy for PayRex.js, server-side amounts, local webhooks through a tunnel, and common problems.
+
+### Digging Deeper
+- [Response Data](https://payrexlaravel.com/guide/response-data): Properties, enums, dates, related objects, and amounts in centavos.
+- [Error Handling](https://payrexlaravel.com/guide/error-handling): Every exception, PayRex's error codes, and what to do after a connection failure.
+- [Pagination](https://payrexlaravel.com/guide/pagination): `list()`, `paginate()` and `lazy()`.
+- [Raw Requests](https://payrexlaravel.com/guide/raw-requests): `Payrex::request()` for endpoints the package has no method for.
+- [Enums](https://payrexlaravel.com/guide/enums): Every enum with its cases and values.
+- [Testing](https://payrexlaravel.com/guide/testing): `Payrex::fake()`, assertions, simulated errors, and signed test webhooks.
+
+## API Reference
+
+- [API Overview](https://payrexlaravel.com/api/): All resources and how to pass parameters.
+- [Payment Intents](https://payrexlaravel.com/api/payment-intents): `create`, `retrieve`, `retrieveByClientSecret`, `update`, `cancel`, `capture`, `attach`, and the `Payrex::paymentIntent($amount)` builder.
+- [Payments](https://payrexlaravel.com/api/payments): `retrieve`, `update`, and helpers for what is refunded and refundable.
+- [Checkout Sessions](https://payrexlaravel.com/api/checkout-sessions): `create`, `retrieve`, `list`, `paginate`, `lazy`, `expire`, and the `Payrex::checkout()` builder.
+- [Refunds](https://payrexlaravel.com/api/refunds): `create`, `full`, `update`.
+- [Customers](https://payrexlaravel.com/api/customers): `create`, `retrieve`, `update`, `list`, `paginate`, `lazy`, `delete`, `paymentMethods`, `paginatePaymentMethods`, `lazyPaymentMethods`, `deletePaymentMethod`.
+- [Billing Statements](https://payrexlaravel.com/api/billing-statements): `create`, `retrieve`, `update`, `list`, `paginate`, `lazy`, `delete`, `finalize`, `send`, `void`, `markUncollectible`.
+- [Billing Statement Line Items](https://payrexlaravel.com/api/billing-statement-line-items): `create`, `retrieve`, `update`, `delete`.
+- [Setup Intents](https://payrexlaravel.com/api/setup-intents): `create`, `retrieve`, `retrieveByClientSecret`, `cancel`.
+- [Payment Methods](https://payrexlaravel.com/api/payment-methods): The saved payment method object.
+- [Customer Sessions](https://payrexlaravel.com/api/customer-sessions): `create`, `retrieve`.
+- [Payout Transactions](https://payrexlaravel.com/api/payout-transactions): `list`, `paginate`, `lazy`, and the `Payout` object from webhooks.
+- [Webhook Endpoints](https://payrexlaravel.com/api/webhooks-resource): `create`, `retrieve`, `update`, `list`, `paginate`, `lazy`, `delete`, `enable`, `disable`.
+- [Deleted Resource](https://payrexlaravel.com/api/deleted-resource): What `delete()` returns.
