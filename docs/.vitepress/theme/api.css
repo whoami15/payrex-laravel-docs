@@ -1,0 +1,175 @@
+/*
+ * The API pages (docs/api/): text on the left, its code on the right. The
+ * rows come from markdown/apiColumns.ts. Below 1280px everything is in one
+ * column, in the order of the Markdown file.
+ */
+
+.api-page {
+  --api-gap: 40px;
+  --api-bars: calc(var(--vp-nav-height) + 49px);
+}
+
+/* The menu with the page's headings takes the place of the right sidebar */
+@media (min-width: 1280px) {
+  .api-page .VPLocalNav.has-sidebar {
+    display: block;
+  }
+}
+
+/* ── Rows ── */
+
+.api-row.starts-section {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+.api-row.starts-section > .api-lead > h2:first-child {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (min-width: 1280px) {
+  .api-page .VPDoc .content {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .api-row.text-only {
+    max-width: 688px;
+  }
+
+  .api-row:not(.text-only) {
+    display: grid;
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--api-gap);
+  }
+
+  .api-lead,
+  .api-rest {
+    grid-column: 1;
+  }
+
+  .api-code {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-width: 0;
+  }
+
+  /* The code stays in view while its text scrolls by */
+  .api-code-inner {
+    position: sticky;
+    top: calc(var(--api-bars) + 24px);
+  }
+
+  .api-code-inner > :first-child {
+    margin-top: 0;
+  }
+
+  .api-row:not(.starts-section, :first-child) {
+    margin-top: 32px;
+  }
+
+  .api-row:not(.starts-section) > .api-lead > :first-child {
+    margin-top: 0;
+  }
+
+  .api-code div[class*="language-"] code {
+    font-size: 13px;
+  }
+
+  /* A long response scrolls in its own block, so that it fits the screen */
+  .api-code .language-json pre {
+    max-height: calc(100vh - var(--api-bars) - 120px);
+    overflow-y: auto;
+  }
+}
+
+/* ── Parameters and properties as lists ── */
+
+.api-page .vp-doc table {
+  display: block;
+  margin: 16px 0;
+  overflow: visible;
+}
+
+.api-page .vp-doc tbody {
+  display: block;
+}
+
+.api-page .vp-doc thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.api-page .vp-doc tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--vp-c-divider);
+  background: none;
+}
+
+.api-page .vp-doc tbody tr:last-child {
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.api-page .vp-doc td {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.api-page .vp-doc td:last-child {
+  flex-basis: 100%;
+  color: var(--vp-c-text-2);
+}
+
+.api-page .vp-doc td:first-child > code {
+  padding: 0;
+  background: none;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.api-page .vp-doc td:first-child br {
+  display: none;
+}
+
+.api-page .vp-doc td:first-child small {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+.api-page .vp-doc td:first-child small code,
+.api-page .vp-doc td:not(:first-child):not(:last-child) code {
+  padding: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vp-c-text-3);
+}
+
+.api-page .vp-doc td:not(:first-child):not(:last-child) {
+  font-size: 13px;
+  color: var(--vp-c-text-3);
+}
+
+.api-page .vp-doc td.is-required:not(:first-child):not(:last-child) {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--vp-c-warning-1);
+}
+
+.api-page .vp-doc td.is-optional {
+  display: none;
+}
