@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 104" width="120" height="104">
+  <title>PayRex for Laravel</title>
+  <g fill="#685FF5" stroke="#1B0842" stroke-width="5" stroke-linejoin="round">
+    <!-- Spines -->
+    <path d="M27 32C20 17 19 3 29 3Q39 3 55 14Z"/>
+    <path d="M20 49C10 43 4 34 6 29Q9 21 33 24Z"/>
+    <path d="M20 73C10 69 3 64 3 59Q3 52 21 48Z"/>
+    <!-- Head -->
+    <path d="M50 101C32 101 17 88 17 65C17 34 34 13 53 13
+      C64 13 68 22 73 22C79 22 90 20 97 20
+      C110 20 115 30 115 42C115 55 108 62 96 62
+      H63L65 96Q60 101 50 101Z"/>
+  </g>
+  <g fill="#1B0842">
+    <ellipse cx="52" cy="34.5" rx="12.5" ry="12"/>
+    <circle cx="52" cy="37" r="10.5" fill="white"/>
+    <ellipse cx="57.5" cy="36" rx="6.5" ry="7"/>
+    <ellipse cx="99" cy="34" rx="5.5" ry="3.8" transform="rotate(42 99 34)"/>
+    <path d="M37.5 56C35.5 50 41 47 46 49.5Q47 50 46 50.6L43.5 52.2
+      Q48 59.5 64 59.5V74L54 79Q42 72 39.5 54.8L38.4 56Q37.7 56.7 37.5 56Z"/>
+    <!-- Card and teeth -->
+    <rect x="49" y="60" width="70.5" height="40" rx="9"/>
+    <rect x="54" y="65" width="60.5" height="30" rx="4.5" fill="#51F1BD"/>
+    <rect x="89" y="82" width="20" height="5" rx="2.5"/>
+    <path d="M56 62H91L85 73Q82 78 78 73L73.5 66L69 73Q65 78 62 73Z"/>
+    <path fill="white" d="M60.5 62H71L67 69Q65.75 71 64.5 69Z
+      M76 62H86.5L82.5 69Q81.25 71 80 69Z"/>
+  </g>
+</svg>

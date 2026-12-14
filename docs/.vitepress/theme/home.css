@@ -1,0 +1,477 @@
+/*
+ * Layout for the home page (docs/index.md): a frame of hairlines that
+ * splits the page into rows and cells.
+ */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  --home-line: var(--vp-c-divider);
+  --home-tint-1: rgba(106, 99, 239, 0.16);
+  --home-tint-2: rgba(0, 150, 255, 0.06);
+  --home-tint-border: rgba(106, 99, 239, 0.2);
+  --home-wash: rgba(106, 99, 239, 0.1);
+  --home-icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5'/%3E%3C/svg%3E");
+  --home-icon-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E");
+}
+
+.dark {
+  --home-tint-1: rgba(139, 133, 242, 0.22);
+  --home-tint-2: rgba(0, 150, 255, 0.08);
+  --home-tint-border: rgba(139, 133, 242, 0.24);
+  --home-wash: rgba(106, 99, 239, 0.16);
+}
+
+/* The frame meets the footer's top border */
+.VPHome:has(.home-frame) {
+  margin-bottom: 0;
+}
+
+/*
+ * The frame's side lines start at a line under the nav bar. VitePress
+ * hides that line at the top of the home page and draws it with
+ * --vp-c-gutter once scrolled, so show it always, in the frame's color.
+ */
+.VPNavBar.home {
+  --vp-c-gutter: var(--home-line);
+}
+
+.VPNavBar.home .divider-line {
+  background-color: var(--home-line);
+}
+
+.home-frame {
+  max-width: 1216px;
+  margin: 0 auto;
+}
+
+@media (min-width: 1280px) {
+  .home-frame {
+    border-left: 1px solid var(--home-line);
+    border-right: 1px solid var(--home-line);
+  }
+}
+
+.home-row {
+  border-top: 1px solid var(--home-line);
+}
+
+.home-row:first-child {
+  border-top: 0;
+}
+
+/* Cells */
+
+.home-cols {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-cols > .home-cell + .home-cell {
+  border-top: 1px solid var(--home-line);
+}
+
+.home-cell {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 24px;
+}
+
+.home-cell > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 640px) {
+  .home-cell {
+    padding: 48px;
+  }
+}
+
+@media (min-width: 768px) {
+  .home-cols.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-cols.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-cols.three > .home-cell + .home-cell {
+    border-top: 0;
+    border-left: 1px solid var(--home-line);
+  }
+
+  .home-cols.four > .home-cell:nth-child(even) {
+    border-left: 1px solid var(--home-line);
+  }
+
+  .home-cols.four > .home-cell:nth-child(2) {
+    border-top: 0;
+  }
+}
+
+@media (min-width: 960px) {
+  .home-cols.two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-cols.two > .home-cell + .home-cell {
+    border-top: 0;
+    border-left: 1px solid var(--home-line);
+  }
+
+  .home-cols.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .home-cols.four > .home-cell + .home-cell {
+    border-top: 0;
+    border-left: 1px solid var(--home-line);
+  }
+}
+
+/* A faint brand wash behind a cell's illustration */
+.home-cell.has-art::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  right: -20%;
+  bottom: -30%;
+  width: 90%;
+  height: 80%;
+  background: radial-gradient(closest-side, var(--home-wash), transparent);
+  pointer-events: none;
+}
+
+/* Text */
+
+.home-heading {
+  margin: 0;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--vp-c-text-1);
+}
+
+.home-text {
+  margin: 12px 0 0;
+  max-width: 560px;
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--vp-c-text-2);
+}
+
+@media (min-width: 640px) {
+  .home-heading {
+    font-size: 30px;
+    line-height: 36px;
+  }
+}
+
+.home-checks {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.home-checks li {
+  position: relative;
+  padding-left: 28px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--vp-c-text-1);
+}
+
+.home-checks li::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  background: var(--vp-c-brand-1);
+  -webkit-mask: var(--home-icon-check) center / contain no-repeat;
+  mask: var(--home-icon-check) center / contain no-repeat;
+}
+
+.home-checks code,
+.home-text code {
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.875em;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-default-soft);
+}
+
+/* Buttons and links */
+
+.home-actions {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.home-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--vp-c-text-1);
+  text-decoration: none;
+  transition:
+    border-color 0.25s,
+    background-color 0.25s;
+}
+
+.home-button:hover {
+  border-color: var(--vp-c-text-3);
+}
+
+.home-button::after,
+.home-link::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--vp-c-brand-1);
+  -webkit-mask: var(--home-icon-arrow) center / contain no-repeat;
+  mask: var(--home-icon-arrow) center / contain no-repeat;
+}
+
+.home-button.primary {
+  border-color: var(--vp-c-brand-3);
+  background: var(--vp-c-brand-3);
+  color: #fff;
+}
+
+.home-button.primary:hover {
+  border-color: var(--vp-c-brand-2);
+  background: var(--vp-c-brand-2);
+}
+
+.home-button.primary::after {
+  background: currentColor;
+}
+
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+}
+
+.home-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.home-button:focus-visible,
+.home-link:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+/* Windows: product UI in a tinted frame */
+
+.home-window {
+  padding: 6px;
+  border: 1px solid var(--home-tint-border);
+  border-radius: 16px;
+  background: linear-gradient(160deg, var(--home-tint-1), var(--home-tint-2));
+}
+
+.home-window-inner {
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 11px;
+  background: var(--vp-c-bg);
+}
+
+/* A window cut off by the cell's right and bottom edges */
+.home-window.bleed {
+  padding: 6px 0 0 6px;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 16px 0 0 0;
+}
+
+.home-window.bleed > .home-window-inner {
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 11px 0 0 0;
+}
+
+/* Illustrations line up at the bottom of cells with different text lengths */
+.home-cell.has-art > .home-actions {
+  margin-bottom: 40px;
+}
+
+.home-art {
+  margin: auto -24px -32px 0;
+  height: 260px;
+  container-type: inline-size;
+}
+
+.home-art > .home-window {
+  height: 100%;
+}
+
+.home-art > .home-window > .home-window-inner {
+  height: 100%;
+}
+
+@media (min-width: 640px) {
+  .home-cell.has-art > .home-actions {
+    margin-bottom: 48px;
+  }
+
+  .home-art {
+    margin: auto -48px -48px 0;
+  }
+}
+
+/* An editor-style tab bar with one file tab */
+
+.home-tabbar {
+  display: flex;
+  border-bottom: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+}
+
+.home-filetab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 11px 16px;
+  border-right: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--vp-c-text-1);
+}
+
+.home-filetab svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--vp-c-brand-1);
+}
+
+.home-filetab.muted {
+  margin-bottom: 0;
+  background: none;
+  font-weight: 400;
+  color: var(--vp-c-text-2);
+}
+
+.home-filetab.muted svg {
+  color: var(--vp-c-text-3);
+}
+
+/*
+ * Code in an editor window, with line numbers. The token colours match
+ * the page's code blocks (github-light and material-theme-palenight).
+ */
+
+:root {
+  --home-code-text: #24292e;
+  --home-code-keyword: #d73a49;
+  --home-code-operator: #d73a49;
+  --home-code-type: #005cc5;
+  --home-code-function: #6f42c1;
+  --home-code-string: #032f62;
+  --home-code-number: #005cc5;
+  --home-code-comment: #6a737d;
+}
+
+.dark {
+  --home-code-text: #babed8;
+  --home-code-keyword: #c792ea;
+  --home-code-operator: #89ddff;
+  --home-code-type: #ffcb6b;
+  --home-code-function: #82aaff;
+  --home-code-string: #c3e88d;
+  --home-code-number: #f78c6c;
+  --home-code-comment: #676e95;
+}
+
+.home-code {
+  position: relative;
+  margin: 0;
+  padding: 12px 20px 12px 0;
+  counter-reset: line;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre;
+  color: var(--home-code-text);
+}
+
+.home-code-line {
+  position: relative;
+  min-height: 22px;
+  padding-left: 52px;
+  counter-increment: line;
+}
+
+.home-code-line::before {
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 32px;
+  text-align: right;
+  color: var(--vp-c-text-3);
+  opacity: 0.7;
+}
+
+.tk-keyword {
+  color: var(--home-code-keyword);
+}
+
+.tk-operator {
+  color: var(--home-code-operator);
+}
+
+.tk-type {
+  color: var(--home-code-type);
+}
+
+.tk-function {
+  color: var(--home-code-function);
+}
+
+.tk-string {
+  color: var(--home-code-string);
+}
+
+.tk-number {
+  color: var(--home-code-number);
+}
+
+.tk-comment {
+  color: var(--home-code-comment);
+}
